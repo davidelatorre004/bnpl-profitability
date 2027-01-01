@@ -88,6 +88,32 @@
     return Infinity;
   }
 
+  /* Splits the expected NPV into parts that add up to it exactly. */
+  function breakdown(p) {
+    const at = (o) => npv(Object.assign({}, p, o), 0);
+    const fees = p.fee * p.n * p.amount + p.flat;
+    return {
+      fees,
+      lateFees: at({}) - at({ lateFee: 0 }),
+      defaults: at({ lateFee: 0 }) - fees,
+      interest: npv(p) - at({})
+    };
+  }
+
+  /* Lowest on-time share with non-negative NPV. null = none is enough; 0 = any is enough. */
+  function minimumOnTime(p) {
+    const at = (p0) => npv(Object.assign({}, p, { p0 }));
+    if (at(0) >= 0) return 0;
+    if (at(1) < 0) return null;
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 60; k++) {
+      const mid = (lo + hi) / 2;
+      if (at(mid) < 0) lo = mid; else hi = mid;
+    }
+    return hi;
+  }
+
   /* Small seeded generator, so a simulation can be repeated exactly. */
   function rng(seed) {
     let a = seed >>> 0;
@@ -124,6 +150,6 @@
     return { mean, se: Math.sqrt(variance / loans) };
   }
 
-  const api = { BASE, DAYS, MAX_RATE, behaviour, npv, breakEvenFee, breakEvenRate, rng, simulate };
+  const api = { BASE, DAYS, MAX_RATE, behaviour, npv, breakEvenFee, breakEvenRate, breakdown, minimumOnTime, rng, simulate };
   root.BNPL = api;
 })(typeof window !== "undefined" ? window : globalThis);

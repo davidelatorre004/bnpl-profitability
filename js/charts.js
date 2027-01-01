@@ -1,4 +1,4 @@
-/* Small SVG charts: a line/dot chart with a crosshair, and a heatmap. */
+/* Small SVG charts: line/dot chart, heatmap, stacked bars, card mini charts and a gauge. */
 (function (root) {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
@@ -197,5 +197,107 @@
     });
   }
 
-  root.Charts = { lineChart, heatmap };
+  /* Mini chart for a card. kind: "area" | "bars". at: index of the current setting. fill: use the free height. */
+  function spark(host, o) {
+    const W = Math.max(100, host.clientWidth);
+    const H = o.fill ? Math.max(58, host.clientHeight - 12) : 58;
+    const values = o.ys.map((v) => (v === null ? 0 : v));
+    const lo = Math.min(0, ...values);
+    const hi = Math.max(0, ...values) || 1;
+    const Y = (v) => H - 3 - ((v - lo) / (hi - lo)) * (H - 10);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": o.title });
+    const step = W / values.length;
+    const X = o.kind === "bars" ? (i) => (i + 0.5) * step : (i) => (i / (values.length - 1)) * W;
+    if (o.kind === "bars") {
+      const w = Math.min(10, step - 3);
+      values.forEach((v, i) => {
+        const h = Math.max(2, Y(0) - Y(v));
+        el("rect", { x: X(i) - w / 2, y: Y(0) - h, width: w, height: h, rx: Math.min(3, h / 2), class: o.at === undefined || i === o.at ? "spark-bar" : "spark-bar faint" }, svg);
+      });
+    } else {
+      const d = values.map((v, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("");
+      el("path", { d: `${d}L${W} ${Y(0)}L0 ${Y(0)}Z`, class: "spark-area" }, svg);
+      if (lo < 0) el("line", { x1: 0, x2: W, y1: Y(0), y2: Y(0), class: "axis" }, svg);
+      el("path", { d, class: "line", style: "stroke:var(--spark)" }, svg);
+      if (o.at !== undefined) el("circle", { cx: Math.max(5, Math.min(W - 5, X(o.at))), cy: Y(values[o.at]), r: 4, class: "here" }, svg);
+    }
+    svg.addEventListener("pointermove", (e) => {
+      const px = e.clientX - svg.getBoundingClientRect().left;
+      const raw = o.kind === "bars" ? Math.floor(px / step) : Math.round((px / W) * (values.length - 1));
+      const i = Math.max(0, Math.min(values.length - 1, raw));
+      showTip(o.xTitle(i), [{ value: o.yValue(o.ys[i]), label: o.label }], e.clientX, e.clientY);
+    });
+    svg.addEventListener("pointerleave", hideTip);
+    host.replaceChildren(svg);
+  }
+
+  /* 100 dots, 20 per row; the last `lost` of them are marked. */
+  function dots(host, o) {
+    const W = Math.max(100, host.clientWidth);
+    const step = Math.min(13, W / 20);
+    const H = step * 5;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": o.title });
+    for (let i = 0; i < 100; i++) {
+      el("circle", { cx: ((i % 20) + 0.5) * step, cy: (Math.floor(i / 20) + 0.5) * step, r: step * 0.36, class: i < 100 - o.lost ? "loan" : "loan lost" }, svg);
+    }
+    host.replaceChildren(svg);
+  }
+
+  /* 240-degree gauge. parts: [{share, cls}] adding up to 1. */
+  function gauge(host, o) {
+    const W = 168;
+    const H = 122;
+    const R = 66;
+    const point = (t) => {
+      const a = ((150 + 240 * t) * Math.PI) / 180;
+      return (W / 2 + R * Math.cos(a)).toFixed(2) + " " + (76 + R * Math.sin(a)).toFixed(2);
+    };
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": o.title });
+    let from = 0;
+    for (const part of o.parts) {
+      const to = Math.min(1, from + part.share);
+      const end = to < 1 ? to - 0.006 : to;
+      if (end > from) el("path", { d: `M${point(from)}A${R} ${R} 0 ${(end - from) * 240 > 180 ? 1 : 0} 1 ${point(end)}`, class: "gauge " + part.cls }, svg);
+      from = to;
+    }
+    el("text", { x: W / 2, y: 66, class: "gauge-label", "text-anchor": "middle" }, svg, o.label);
+    el("text", { x: W / 2, y: 94, class: "gauge-value", "text-anchor": "middle" }, svg, o.value);
+    host.replaceChildren(svg);
+  }
+
+  /* Stacked 100% bars. bars: [{label, top, title, parts: [{share, cls, label}]}]. groups: labels shared by consecutive bars. */
+  function stack(host, o) {
+    const W = Math.max(260, host.clientWidth);
+    const H = 290;
+    const m = { l: 44, r: 8, t: 46, b: 46 };
+    const Y = (v) => H - m.b - v * (H - m.t - m.b);
+    const slot = (W - m.l - m.r) / o.bars.length;
+    const w = Math.min(56, slot * 0.6);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": o.title });
+    el("text", { x: 4, y: 12, class: "tick" }, svg, o.yLabel);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      el("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: t ? "grid" : "axis" }, svg);
+      el("text", { x: m.l - 8, y: Y(t) + 4, class: "tick", "text-anchor": "end" }, svg, 100 * t + "%");
+    }
+    o.bars.forEach((bar, i) => {
+      const cx = m.l + (i + 0.5) * slot;
+      let from = 0;
+      bar.parts.forEach((part, k) => {
+        const gap = k ? 2 : 0;
+        const h = Y(from) - Y(from + part.share) - gap;
+        if (h > 0) el("rect", { x: cx - w / 2, y: Y(from + part.share), width: w, height: h, class: "stack " + part.cls }, svg);
+        from += part.share;
+      });
+      el("text", { x: cx, y: Y(1) - 8, class: "stack-top", "text-anchor": "middle" }, svg, bar.top);
+      el("text", { x: cx, y: H - m.b + 18, class: "tick", "text-anchor": "middle" }, svg, bar.label);
+      const hit = el("rect", { x: cx - slot / 2, y: m.t - 20, width: slot, height: H - m.t - m.b + 20, class: "hit" }, svg);
+      hit.addEventListener("pointermove", (e) => showTip(bar.title, bar.parts.map((p) => ({ value: p.value, label: p.label })), e.clientX, e.clientY));
+      hit.addEventListener("pointerleave", hideTip);
+    });
+    const span = (o.bars.length / o.groups.length) * slot;
+    o.groups.forEach((g, i) => el("text", { x: m.l + (i + 0.5) * span, y: H - 8, class: "group-label", "text-anchor": "middle" }, svg, g));
+    host.replaceChildren(svg);
+  }
+
+  root.Charts = { lineChart, heatmap, stack, spark, dots, gauge };
 })(window);
