@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model tests</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 32px auto; padding: 0 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: 6px 10px; border-bottom: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>Model tests</h1>
+<p id="summary">Running…</p>
+<table><thead><tr><th>Result</th><th>Check</th><th>Got</th><th>Expected</th></tr></thead><tbody id="rows"></tbody></table>
+<p><a href="index.html">Back to the dashboard</a></p>
+<script src="js/model.js"></script>
+<script>
+  const M = BNPL;
+  const make = (o) => Object.assign({}, M.BASE, o);
+  let failed = 0, total = 0;
+  function row(ok, name, got, want) {
+    total++; if (!ok) failed++;
+    const tr = document.createElement("tr");
+    for (const t of [ok ? "pass" : "FAIL", name, got, want]) {
+      const td = document.createElement("td"); td.textContent = String(t); tr.append(td);
+    }
+    document.getElementById("rows").append(tr);
+  }
+  const near = (name, got, want, tol) => row(Math.abs(got - want) <= tol, name, got.toFixed(5), want + " ± " + tol);
+
+  // Break-even fees printed in the thesis (three decimals, in %)
+  near("Figure 3 break-even fee, %", 100 * M.breakEvenFee(make({ r: 0.025 })), 1.556, 0.0005);
+  near("Figure 4 break-even fee, %", 100 * M.breakEvenFee(make({ r: 0.025, p0: 0.8, p1: 0.7 })), 5.134, 0.0005);
+  near("Figure 5 break-even fee, %", 100 * M.breakEvenFee(make({ r: 0.05 })), 1.791, 0.0005);
+  near("Figure 6 break-even fee, %", 100 * M.breakEvenFee(make({ r: 0.05, p0: 0.8, p1: 0.7 })), 5.366, 0.0005);
+
+  // The printed r* values are reproduced only with one extra year of delay
+  near("Figure 7 r* as printed, delay 365+14 days, %", 100 * M.breakEvenRate(make({ delay: 379 })), 9.936, 0.0005);
+  near("Figure 8 r* as printed, delay 365+14 days, %", 100 * M.breakEvenRate(make({ delay: 379, fee: 0.04 })), 16.62041, 0.0001);
+
+  // Corrected values, computed separately in C# before this site was written
+  near("Corrected r*, 3% fee, %", 100 * M.breakEvenRate(make({})), 19.016, 0.0005);
+  near("Corrected r*, 4% fee, %", 100 * M.breakEvenRate(make({ fee: 0.04 })), 32.19881, 0.0001);
+  const none = M.breakEvenRate(make({ fee: 0.04, p0: 0.8, p1: 0.7 }));
+  row(none === null, "Figure 9: no positive r*", none, "null");
+
+  // Identities and limits
+  const fee = M.breakEvenFee(make({}));
+  near("NPV is zero at the break-even fee", M.npv(make({ fee })), 0, 1e-9);
+  near("NPV is zero at r*", M.npv(make({}), M.breakEvenRate(make({}))), 0, 1e-9);
+  near("Certain payment at r = 0 earns only the fees", M.npv(make({ p0: 1, r: 0 })), 12.5, 1e-9);
+  near("No one pays: the whole advance is lost", M.npv(make({ p0: 0, p1: 0 })), -387.5, 1e-9);
+  near("Loan-level default, r = 0, two instalments, no recovery",
+    M.npv(make({ n: 2, p0: 0.5, p1: 0, r: 0, fee: 0, flat: 0, defaultMode: "loan" })), -125, 1e-9);
+
+  // Simulation agrees with the closed form under both default rules
+  for (const defaultMode of ["instalment", "loan"]) {
+    const p = make({ defaultMode, r: 0.05 });
+    const s = M.simulate(p, p.r, 200000, M.rng(7));
+    near("Monte Carlo vs closed form (" + defaultMode + "), EUR", s.mean, +M.npv(p).toFixed(5), +(4 * s.se).toFixed(5));
+  }
+  const a = M.simulate(make({}), 0.05, 1000, M.rng(1)).mean, b = M.simulate(make({}), 0.05, 1000, M.rng(1)).mean;
+  row(a === b, "Same seed gives the same simulation", a.toFixed(5), b.toFixed(5));
+
+  document.getElementById("summary").textContent = failed ? failed + " of " + total + " checks failed" : "All " + total + " checks passed";
+</script>
+</body>
+</html>

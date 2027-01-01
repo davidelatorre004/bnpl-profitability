@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When does Buy Now, Pay Later make money?</title>
+<meta name="description" content="An interactive version of a bachelor's thesis on the profitability of Buy Now, Pay Later. Change the assumptions and see when the lender loses money.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav class="bar" aria-label="Sections"><div class="wrap">
+  <strong>BNPL Profitability</strong>
+  <div class="links"><a href="#simulator">Simulator</a><a href="#assumptions">Assumptions</a><a href="#montecarlo">Simulation</a><a href="#method">Method</a><a href="#differences">Thesis differences</a><a href="#about">About</a></div>
+  <a class="profile" href="https://www.linkedin.com/in/davide-la-torre-3162693a3" target="_blank" rel="noopener">LinkedIn</a>
+</div></nav>
+<div class="wrap">
+  <header>
+    <h1>When does Buy Now, Pay Later make money?</h1>
+    <p class="sub">The customer pays no interest, so the lender lives on a merchant fee of a few percent. This page lets you test how many missed payments, and how high an interest rate, that fee can absorb.</p>
+    <p class="byline">Based on <em>Profitability Analysis of the “Buy Now Pay Later” Model</em>, bachelor’s thesis by Davide La Torre, University of Rome Tor Vergata, 2025/2026.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="controls" aria-label="Model assumptions">
+      <h2 class="label">Assumptions</h2>
+      <div id="main-fields"></div>
+      <details>
+        <summary>Contract terms</summary>
+        <div id="more-fields"></div>
+        <label class="field" style="display:block">Late fee is charged
+          <select id="lateFeeMode"><option value="flat">once, as a flat percentage</option><option value="annual">as an annual interest rate</option></select>
+        </label>
+        <label class="field" style="display:block">After a default, the customer
+          <select id="defaultMode"><option value="instalment">may still pay later instalments</option><option value="loan">stops paying altogether</option></select>
+        </label>
+      </details>
+      <button id="reset" type="button">Reset to thesis values</button>
+    </aside>
+
+    <main>
+      <section id="simulator">
+        <div class="presets" id="presets" role="group" aria-label="Thesis scenarios"></div>
+        <p class="verdict" id="verdict" aria-live="polite"></p>
+        <div class="tiles" id="tiles"></div>
+        <div class="grid">
+        <div class="card">
+          <h3>Fee the lender needs at each interest rate</h3>
+          <p class="note">The loan is profitable where the needed fee is below the fee charged.</p>
+          <div class="legend"><span><i style="background:var(--s1)"></i>Break-even fee</span><span><i class="dash"></i>Fee charged</span><span><i class="band"></i>Profitable</span></div>
+          <div id="fee-chart"></div>
+          <details><summary>Show data</summary><div class="data" id="fee-data"></div></details>
+        </div>
+        <div class="card">
+          <h3>Expected profit per loan, by repayment behaviour</h3>
+          <p class="note">Each cell is a population of customers. Select one to use it. The stepped line is where profit turns into loss.</p>
+          <div class="legend"><span class="scale"><span id="scale-lo"></span><b></b><span id="scale-hi"></span></span></div>
+          <div id="heat"></div>
+          <details><summary>Show data</summary><div class="data" id="heat-data"></div></details>
+        </div>
+        </div>
+        <div class="card">
+        <h3>The four stress tests in the thesis</h3>
+        <p class="note">Fixed at the thesis values, so they do not move with the controls. Each charges a 3% merchant fee.</p>
+        <div class="scroll" id="scenarios"></div>
+        </div>
+      </section>
+
+      <section id="assumptions">
+        <h2>Which assumptions carry the result?</h2>
+        <div class="grid">
+        <div class="card">
+          <h3>One change at a time</h3>
+          <p class="note">Each row changes one assumption and leaves your other settings alone.</p>
+          <div class="scroll" id="variants"></div>
+        </div>
+        <div class="card">
+          <h3>What if higher rates make customers pay less reliably?</h3>
+          <p class="note">The thesis argues for this link in words but keeps behaviour fixed in the formulas. Here, both repayment probabilities fall as the rate rises above 2.5%. The strength of the link is an illustration, not an estimate. Going from the thesis’s best case to its worst implies 4 points.</p>
+          <div class="row"><label>Points lost per 1-point rate rise <input type="range" id="slope" min="0" max="4" step="0.25" value="1"><output id="slope-out"></output></label></div>
+          <div class="legend"><span><i style="background:var(--s1)"></i>Fixed behaviour</span><span><i style="background:var(--s2)"></i>Behaviour reacts to rates</span></div>
+          <div id="slope-chart"></div>
+          <details><summary>Show data</summary><div class="data" id="slope-data"></div></details>
+        </div>
+        </div>
+      </section>
+
+      <section id="montecarlo">
+        <h2>Does a simulated portfolio agree with the formula?</h2>
+        <p>Each dot is one simulated portfolio, with every instalment drawn at random. Larger portfolios should sit closer to the line.</p>
+        <div class="card">
+          <div class="row">
+            <label>Loans per portfolio <select id="mc-size"><option>100</option><option selected>1000</option><option>10000</option></select></label>
+            <button class="primary" id="mc-run" type="button">Draw new portfolios</button>
+          </div>
+          <div class="legend"><span><i style="background:var(--s1)"></i>Formula</span><span><i class="dot" style="background:var(--s2)"></i>Simulated portfolio average</span></div>
+          <div id="mc-chart"></div>
+          <p class="note" id="mc-note"></p>
+          <details><summary>Show data</summary><div class="data" id="mc-data"></div></details>
+        </div>
+        <p class="note after">This checks the algebra, not the assumptions: the simulation draws from the same probabilities the formula uses, and customers default independently of one another.</p>
+      </section>
+
+      <section id="method">
+        <h2>The model</h2>
+        <p>The lender pays the merchant up front, minus its fee, then collects <em>n</em> equal instalments. Each one is paid on time, paid late with a fee, or never paid.</p>
+        <div class="formula">E[NPV] = −(1 − α)·n·I + π + I · k · Σ (1 + r)^(−i·δ)     for i = 1 … n
+
+k = p₀ + (1 + β)·(1 − p₀)·p₁ / (1 + r)^ρ</div>
+        <p class="note">α merchant fee, π flat fee, I instalment, δ time between instalments, ρ delay, β late fee, p₀ chance of paying on time, p₁ chance of recovering a missed instalment. Times are in years. The break-even rate r* is the rate at which E[NPV] reaches zero.</p>
+        <p>Profit here means before operating costs, and customers are assumed to default independently. A recession that hits many customers at once would be worse than the simulation shows.</p>
+      </section>
+
+      <section id="differences">
+        <h2>Where this site differs from the thesis</h2>
+        <p>The break-even fees in Figures 3 to 6 match the thesis to the last printed digit. The break-even rates do not.</p>
+        <div class="scroll" id="published"></div>
+        <p>The printed rates are reproduced exactly if a late payment arrives 379 days late instead of the stated 14, which is one extra year of discounting. This site uses 14 days. The correction strengthens the thesis’s conclusion that the scheme withstands high rates when customers pay, and leaves its other conclusion unchanged: with unreliable customers, no positive rate makes the loan profitable.</p>
+        <p>Two formulas are also read differently:</p>
+        <ul>
+          <li>Equation 3.10 compounds the late fee over the delay, while the final formula charges it once. The site defaults to the final formula, which the figures use. You can switch under “Contract terms”.</li>
+          <li>The thesis converts χ, the chance of at least one late payment, with 1 − p₀ = (1 − χ)/n. Using χ/n instead gives about 90% on-time payment for the cited 41% and four instalments, which is the thesis’s base case.</li>
+        </ul>
+      </section>
+      <section id="about">
+        <h2>About the author</h2>
+        <p>I’m Davide La Torre, a Master’s in Finance student at Nova School of Business and Economics in Lisbon. I graduated in Economics and Management from the University of Rome Tor Vergata, with a thesis in financial mathematics on the profitability of Buy Now, Pay Later. I built this site to let anyone test its assumptions.</p>
+        <p><a href="https://www.linkedin.com/in/davide-la-torre-3162693a3" target="_blank" rel="noopener">Connect on LinkedIn</a></p>
+      </section>
+    </main>
+  </div>
+  <footer>An academic model, not investment advice. <a href="tests.html">Run the model tests</a></footer>
+</div>
+<script src="js/model.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
