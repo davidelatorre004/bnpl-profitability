@@ -55,6 +55,14 @@
   near("Loan-level default, r = 0, two instalments, no recovery",
     M.npv(make({ n: 2, p0: 0.5, p1: 0, r: 0, fee: 0, flat: 0, defaultMode: "loan" })), -125, 1e-9);
 
+  // Figures shown on the dashboard cards
+  for (const [name, o] of [["thesis base", {}], ["loan-level default", { defaultMode: "loan", r: 0.08 }], ["unreliable", { p0: 0.8, p1: 0.7 }]]) {
+    const b = M.breakdown(make(o));
+    near("Breakdown adds up to NPV (" + name + ")", b.fees + b.lateFees + b.defaults + b.interest, +M.npv(make(o)).toFixed(9), 1e-8);
+  }
+  near("Base case loses 2% of EUR 400 to defaults", M.breakdown(make({})).defaults, -8, 1e-9);
+  near("NPV is zero at the minimum on-time share", M.npv(make({ p0: M.minimumOnTime(make({})) })), 0, 1e-9);
+
   // Simulation agrees with the closed form under both default rules
   for (const defaultMode of ["instalment", "loan"]) {
     const p = make({ defaultMode, r: 0.05 });
