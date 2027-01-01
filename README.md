@@ -1,5 +1,7 @@
 # When does Buy Now, Pay Later make money?
 
+**[Open the dashboard](https://davidelatorre004.github.io/bnpl-profitability/)**
+
 An interactive version of my bachelor's thesis, *Profitability Analysis of the "Buy Now Pay Later" Model* (Davide La Torre, University of Rome Tor Vergata, 2025/2026).
 
 A Buy Now, Pay Later lender pays the merchant up front, keeps a fee of a few percent, and collects interest-free instalments from the customer. The site lets you change the assumptions and see when that stops being profitable.
